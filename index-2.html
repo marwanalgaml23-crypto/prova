@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>بروفة</title>
+<link rel="icon" href="/icons/icon-192.png">
+<style>
+@font-face{font-family:'Reem Kufi';font-weight:400 700;font-display:swap;src:url(/fonts/reem.woff2)}
+@font-face{font-family:Cairo;font-weight:200 900;font-display:swap;src:url(/fonts/cairo.woff2)}
+:root{--ink:#0b0b0c;--paper:#f7f6f3;--raised:#fffefc;--line:#e2dfd8;--muted:#6f6c66;--danger:#8f2f2f;--serif:'Reem Kufi',serif}
+*{box-sizing:border-box}body{margin:0;font-family:Cairo,sans-serif;background:var(--paper);color:var(--ink);line-height:1.75}
+main{max-width:1220px;margin:auto;padding:26px 20px}
+header{display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--line);padding-bottom:14px;animation:up .6s both}
+header img{width:52px;height:52px}h1,h2,h3{font-family:var(--serif);font-weight:500;margin:0}h1{font-size:clamp(34px,8vw,64px)}
+p{color:var(--muted)}#msg{color:var(--danger);min-height:1.7em}
+.card{background:var(--raised);border:1px solid var(--line);border-radius:2px;padding:18px;margin:12px 0;animation:up .5s both;transition:transform .25s,box-shadow .25s}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+.grid .card:hover{transform:translateY(-4px);box-shadow:0 18px 50px -32px #0b0b0c73}
+.grid .card:nth-child(2){animation-delay:.08s}.grid .card:nth-child(3){animation-delay:.16s}.grid .card:nth-child(n+4){animation-delay:.24s}
+input,button{font:inherit;border-radius:2px;padding:10px 14px;border:1px solid var(--line)}
+input{width:100%;margin:5px 0;background:var(--raised);color:var(--ink)}
+button{cursor:pointer;background:var(--ink);color:var(--raised);border-color:var(--ink);margin:4px 0 4px 6px;transition:opacity .2s,transform .15s}
+button:hover{opacity:.82}button:active{transform:scale(.97)}:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+@keyframes up{from{opacity:0;transform:translateY(18px)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+details{margin:8px 0}summary{cursor:pointer}#label{display:none;text-align:center}@media print{body>*{display:none}body>#label{display:block}}
+</style>
+</head>
+<body>
+<main><header><img src="/icons/icon-192.png" alt="شعار بروفة"><div><h1>بروفة</h1><small dir="ltr">PROVA</small></div></header><div id="msg" role="alert"></div><div id="app">جارٍ التحميل…</div></main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script src="/extra.js"></script>
+<script>
+const app=document.getElementById('app'),msg=document.getElementById('msg');
+const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
+async function api(path,body){
+  const r=await fetch('/api/'+path,body&&{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const d=await r.json();if(!r.ok)throw Object.assign(new Error(d.error),{status:r.status});return d;
+}
+const run=async fn=>{msg.textContent='';try{await fn()}catch(e){msg.textContent=e.message}};
+const btn=(t,fn)=>el('button',{type:'button',textContent:t,onclick:()=>run(fn)});
+function form(title,fields,submit,done){
+  const f=el('form',{className:'card'},el('h2',{textContent:title}));
+  for(const[name,label,type='text']of fields)f.append(el('label',{},label,el('input',{name,type,required:true,min:0,step:'any'})));
+  f.append(el('button',{textContent:submit}));
+  f.onsubmit=e=>{e.preventDefault();run(()=>done(Object.fromEntries(new FormData(f)),f))};
+  return f;
+}
+const names={invited:'بانتظار قبول الدعوة',pending:'بانتظار الموافقة',active:'نشط',expiring:'ينتهي خلال أسبوع',grace:'مهلة 48 ساعة: جدّد الآن',expired:'منتهي',suspended:'موقوف'};
+const date=t=>new Date(t).toLocaleDateString('ar-EG');
+// resize, then clear the plain background connected to the edges
+async function upload(id,type,file){
+  const bmp=await createImageBitmap(file),k=Math.min(1,700/Math.max(bmp.width,bmp.height));
+  const c=el('canvas',{width:Math.round(bmp.width*k),height:Math.round(bmp.height*k)}),g=c.getContext('2d');
+  g.drawImage(bmp,0,0,c.width,c.height);const original=c.toDataURL('image/png');
+  const d=g.getImageData(0,0,c.width,c.height),a=d.data,w=c.width,h=c.height,bg=[a[0],a[1],a[2]],seen=new Uint8Array(w*h),st=[];
+  for(let x=0;x<w;x++)st.push(x,(h-1)*w+x);for(let y=0;y<h;y++)st.push(y*w,y*w+w-1);
+  while(st.length){const i=st.pop();if(seen[i])continue;seen[i]=1;
+    if(a[i*4+3]&&Math.hypot(a[i*4]-bg[0],a[i*4+1]-bg[1],a[i*4+2]-bg[2])>40)continue;
+    a[i*4+3]=0;if(i%w)st.push(i-1);if(i%w<w-1)st.push(i+1);if(i>=w)st.push(i-w);if(i<w*(h-1))st.push(i+w)}
+  g.putImageData(d,0,0);
+  // crop to the garment so the body anchors line up
+  let l=w,t=h,r=0,m=0;for(let i=0;i<w*h;i++)if(a[i*4+3]){const x=i%w,y=i/w|0;l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);m=Math.max(m,y)}
+  if(r<=l||m<=t)throw new Error('لم يتم تمييز القطعة، صورها على خلفية سادة مختلفة اللون');
+  const out=el('canvas',{width:r-l+1,height:m-t+1});out.getContext('2d').drawImage(c,l,t,out.width,out.height,0,0,out.width,out.height);
+  await api('products/image',{id,type,original,cutout:out.toDataURL('image/png')});
+}
+function picker(p){
+  const type=el('select',{},...[['top','علوي'],['bottom','سفلي'],['dress','فستان']].map(([value,textContent])=>el('option',{value,textContent})));
+  const file=el('input',{type:'file',accept:'image/*',onchange:()=>run(async()=>{await upload(p.id,type.value,file.files[0]);msg.textContent='تم حفظ صورة '+p.code})});
+  return el('div',{},el('small',{textContent:'صورة القطعة من الأمام: '}),type,file);
+}
+async function show(){
+  const invite=new URLSearchParams(location.search).get('invite');
+  if(invite)return app.replaceChildren(form('إنشاء كلمة المرور',[['password','كلمة المرور (10 أحرف على الأقل)','password']],'إرسال طلب التسجيل',async v=>{
+    await api('invite',{...v,token:invite});history.replaceState(null,'','/');await show();msg.textContent='تم إرسال طلبك، انتظر موافقة المالك';}));
+  let d;
+  try{d=await api('me')}catch(e){
+    if(e.status!==401)msg.textContent=e.message;
+    return app.replaceChildren(form('تسجيل الدخول',[['email','البريد','email'],['password','كلمة المرور','password']],'دخول',async v=>{await api('login',v);await show()}));
+  }
+  const out=btn('خروج',async()=>{await api('logout',{});await show()}),grid=el('div',{className:'grid'});
+  const act=(path,body)=>async()=>{await api(path,body);await show()};
+  if(d.role==='owner'){
+    const link=el('p');
+    for(const s of d.stores){
+      const c=el('div',{className:'card'},el('h3',{textContent:s.name}),el('p',{textContent:s.email+' · '+s.phone}),el('p',{textContent:names[s.state]+' · حتى '+date(s.ends)}));
+      const u=action=>act('stores/update',{id:s.id,action});
+      if(s.state==='pending')c.append(btn('موافقة',u('approve')));
+      if(s.state==='suspended')c.append(btn('استعادة',u('resume')));
+      if(['active','expiring','grace','expired'].includes(s.state))c.append(btn('إيقاف',u('suspend')));
+      c.append(btn('تجديد',async()=>{const days=prompt('مدة التجديد بالأيام','30');if(days)await act('stores/update',{id:s.id,action:'renew',days})()}));grid.append(c);
+    }
+    app.replaceChildren(out,form('محل جديد',[['name','اسم المحل'],['email','البريد','email'],['phone','الهاتف','tel'],['days','مدة الاشتراك بالأيام','number']],'إنشاء ورابط دعوة',async v=>{
+      const r=await api('stores',v);await show();msg.textContent='انسخ رابط الدعوة (صالح 3 أيام): '+location.origin+r.invite;}),link,grid);
+    run(()=>extra(d));
+  }else{
+    const search=el('input',{placeholder:'ابحث بالاسم أو الكود'});
+    const draw=()=>grid.replaceChildren(...d.products.filter(p=>(p.name+' '+p.code).toLowerCase().includes(search.value.toLowerCase())).map(p=>
+      el('div',{className:'card'},el('h3',{textContent:p.code+' · '+p.name}),el('p',{textContent:`${p.price} ج.م · ${p.size} · ${p.color} · ${p.category} · مخزون ${p.stock}`}),
+      picker(p),btn('حذف',async()=>{if(confirm('حذف المنتج؟'))await act('products/delete',{id:p.id})()}))));
+    search.oninput=draw;draw();
+    queueMicrotask(()=>run(()=>extra(d)));
+    app.replaceChildren(out,el('a',{href:'/fit.html?store='+d.store.id,textContent:'افتح غرفة القياس'}),el('div',{className:'card'},el('h2',{textContent:d.store.name}),el('p',{textContent:names[d.store.state]+' · ينتهي '+date(d.store.ends)})),
+      form('منتج جديد',[['name','الاسم'],['price','السعر','number'],['size','المقاس'],['color','اللون'],['category','التصنيف'],['stock','المخزون','number']],'إضافة',async v=>{await api('products',v);await show()}),search,grid);
+  }
+}
+run(show);
+</script>
+</body>
+</html>
